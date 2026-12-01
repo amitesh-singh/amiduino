@@ -1,0 +1,23 @@
+import os
+
+# Path to the laks checkout; override with `scons LAKS=/path/to/laks`.
+laks = ARGUMENTS.get('LAKS', os.path.expanduser('~/work/repos/laks'))
+
+env = SConscript(os.path.join(laks, 'build/env.py'))
+
+env.SelectMCU('stm32f103c8', variant_dir = 'build/laks')
+
+env.Append(CPPDEFINES = {'F_CPU': 72000000}, CPPPATH = ['#build/laks'])
+
+# Linker script is generated into the variant dir (not laks' source tree).
+env.Append(LIBPATH = ['#build/laks/ld_scripts'])
+
+objects = [env.Object(f) for f in Flatten([['main.cpp'], env['LIB_SOURCES']])]
+firmware = env.Program('blinky.elf', objects)
+env.Depends(firmware, '#build/laks/ld_scripts/${LINK_SCRIPT}')
+
+binary = env.Command('blinky.bin', firmware, '${TOOLCHAIN}objcopy -O binary $SOURCE $TARGET')
+env.Alias('flash', env.Command('flash-stamp', 'blinky.bin',
+    'st-flash write $SOURCE 0x8000000'))
+
+Default(binary)  # `scons flash` programs the board via st-flash
